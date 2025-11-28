@@ -812,6 +812,61 @@ void ModelViewerWidget::UploadLidarMapData() {
 
   lidar_map_painter_.Upload(data);
 
+  update();  // 是 Qt（QWidget）的方法，用来请求重绘 —— 它把窗口/控件标记为“脏”，把重绘事件排入事件队列，稍后会触发 paintEvent()（对于 QOpenGLWidget 最终会调用 paintGL()）
+}
+
+void ModelViewerWidget::UploadOurLidarMapData() {
+  makeCurrent();
+
+  if (lidar_map_ptr_ == nullptr){
+    if (options_->mapper->our_lidar_pointcloud_path ==""){
+      std::cout << "Point cloud path undefined." << std::endl; 
+      return;
+    }
+    lidar_map_path_ = options_->mapper->our_lidar_pointcloud_path;
+
+    lidar_map_ptr_.reset(new lidar::PointCloudProcess(lidar_map_path_));
+    if (!lidar_map_ptr_->LoadDownsizedMap()){
+      std::cout << "Load lidar map fail"<<std::endl;
+      std::cout << std::endl;
+
+    }
+  } else {
+    if (lidar_map_path_ != options_->mapper->our_lidar_pointcloud_path) {
+      lidar_map_path_ = options_->mapper->our_lidar_pointcloud_path;
+
+      lidar_map_ptr_.reset(new lidar::PointCloudProcess(lidar_map_path_));
+      if (!lidar_map_ptr_->LoadDownsizedMap()){
+        std::cout << "Load lidar map fail"<<std::endl;
+        std::cout << std::endl;
+      }
+    }
+  }
+
+  lidar::LidarPointcloudPtr global_map_ptr = lidar_map_ptr_->GetGlobalMap();
+
+  std::vector<LidarPointPainter::Data> data;
+
+  data.reserve(global_map_ptr->points.size());
+
+  for (auto pt : global_map_ptr->points){
+    LidarPointPainter::Data painter_lidar_point;
+
+    Eigen::Vector3f xyz = pt.getVector3fMap();
+    painter_lidar_point.x = xyz(0);
+    painter_lidar_point.y = xyz(1);
+    painter_lidar_point.z = xyz(2);
+
+    painter_lidar_point.r = 0.0f;
+    painter_lidar_point.g = 0.0f;
+    painter_lidar_point.b = 0.0f;
+    painter_lidar_point.a = 1.0f;
+
+    data.push_back(painter_lidar_point);
+  }
+
+  lidar_map_painter_.Upload(data);
+
   update();
 }
 

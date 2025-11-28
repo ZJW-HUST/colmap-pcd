@@ -368,6 +368,12 @@ void MainWindow::CreateActions() {
   connect(action_reset_options_, &QAction::triggered, this,
           &MainWindow::ResetOptions);
 
+  action_load_our_lidar_map_ = 
+      new QAction(QIcon(":/media/lidar.png"),
+                  tr("test Our Point cloud display"), this);
+  connect(action_load_our_lidar_map_, &QAction::triggered, this,
+          &MainWindow::LoadOurLidarPoint);
+  
   //////////////////////////////////////////////////////////////////////////////
   // Misc actions
   //////////////////////////////////////////////////////////////////////////////
@@ -458,6 +464,10 @@ void MainWindow::CreateMenus() {
   extras_menu->addAction(action_set_options_);
   extras_menu->addAction(action_reset_options_);
   menuBar()->addAction(extras_menu->menuAction());
+
+  QMenu* lidar_menu = new QMenu(tr("Vis"), this);
+  lidar_menu->addAction(action_load_our_lidar_map_);
+  menuBar()->addAction(lidar_menu->menuAction());
 
   /*QMenu* help_menu = new QMenu(tr("Help"), this);
   help_menu->addAction(action_about_);
@@ -1073,6 +1083,30 @@ void MainWindow::LoadLidarPoint(){
     model_viewer_widget_->RemoveLidarMapData();
     lidar_map_show_ = false;
   }
+}
+
+void MainWindow::LoadOurLidarPoint() {
+  // Always prompt the user to choose a point-cloud file so the user can
+  // explicitly select which file to load (do not reuse a previous selection).
+  QString filter = tr("Point Cloud Files (*.ply *.pcd);;All Files (*.*)");
+  QString file_path = QFileDialog::getOpenFileName(this, tr("Open point cloud"), QString(), filter);
+
+  if (file_path.isEmpty()) {
+    // User cancelled the dialog: do nothing.
+    return;
+  }
+
+  // Store chosen path in options so ModelViewerWidget can find it.
+  options_.mapper->our_lidar_pointcloud_path = file_path.toStdString();
+
+  std::cout << std::endl;
+  std::cout << "Point cloud display on: " << options_.mapper->our_lidar_pointcloud_path << std::endl;
+  std::cout << std::endl;
+
+  // Load and upload the chosen point cloud into the viewer.
+  model_viewer_widget_->UploadOurLidarMapData();
+  action_load_our_lidar_map_->setText(tr("Point cloud display successful"));
+  // lidar_map_show_ = true;    不占用开关变量
 }
 
 void MainWindow::SaveImagePoses(){

@@ -123,6 +123,7 @@ class ModelViewerWidget : public QOpenGLWidget,
 
   void SetBackgroundColor(const float r, const float g, const float b);
   void UploadLidarMapData();
+  void UploadOurLidarMapData();
   void RemoveLidarMapData();
   // Copy of current scene data that is displayed
   Reconstruction* reconstruction = nullptr;

@@ -27,6 +27,7 @@ class PointCloudProcess{
 
     bool LoadDownsizedMap(double filter_size = 1.0);
     LidarPointcloudPtr GetDownsizedMap();
+    LidarPointcloudPtr GetGlobalMap();
 
     bool SearchNearestNeiborByKdtree(const Eigen::Vector3d& point_3d, Eigen::Vector6d& l_pt);
 

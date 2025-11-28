@@ -87,6 +87,10 @@ LidarPointcloudPtr PointCloudProcess::GetDownsizedMap(){
     return downsized_map_ptr_;
 }
 
+LidarPointcloudPtr PointCloudProcess::GetGlobalMap(){
+    return global_pcd_ptr_;
+}
+
 bool PointCloudProcess::SearchNearestNeiborByKdtree(const Eigen::Vector3d& point_3d, Eigen::Vector6d& l_pt){
     LidarPoint feature_point;
     feature_point.getVector3fMap() = point_3d.cast<float>();

@@ -50,6 +50,7 @@ struct IncrementalMapperOptions {
   bool if_add_lidar_constraint = true;
   // Lidar point cloud file
   std::string lidar_pointcloud_path;
+  std::string our_lidar_pointcloud_path;
   // If use image poses initial guess
   bool if_import_pose_prior = false; 
   // Image poses initial guess file

@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
 #endif
 
   std::vector<std::pair<std::string, command_func_t>> commands;
-  commands.emplace_back("gui", &RunGraphicalUserInterface);//
+  commands.emplace_back("gui", &RunGraphicalUserInterface);//   <<<--------- GUI界面入口
   commands.emplace_back("automatic_reconstructor", &RunAutomaticReconstructor);
   commands.emplace_back("bundle_adjuster", &RunBundleAdjuster);
   commands.emplace_back("color_extractor", &RunColorExtractor);
