@@ -60,7 +60,8 @@ void ThreadControlWidget::StartThread(const QString& progress_text,
 
   if (progress_bar_ == nullptr) {
     progress_bar_ = new QProgressDialog(this);
-    progress_bar_->setWindowModality(Qt::ApplicationModal);
+    // 使用非模态，允许用户在后台任务运行时继续操作主窗口（调整视角等）。
+    progress_bar_->setWindowModality(Qt::NonModal);
     progress_bar_->setWindowFlags(Qt::Dialog | Qt::WindowTitleHint |
                                   Qt::CustomizeWindowHint);
     // Use a single space to clear the window title on Windows, otherwise it

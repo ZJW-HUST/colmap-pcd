@@ -254,7 +254,8 @@ void ModelViewerWidget::paintGL() {
   // line between point to point
   point_connection_painter_.Render(pmv_matrix, width(), height(), 1);
   point2lidar_connection_painter_.Render(pmv_matrix, width(), height(), 1);
-  point2lidar_in_global_connection_painter_.Render(pmv_matrix, width(), height(), 1);
+  point2lidar_in_global_connection_painter_.Render(pmv_matrix, width(),
+                                                   height(), 1);
 
   // Images
   image_line_painter_.Render(pmv_matrix, width(), height(), 1);
@@ -283,8 +284,8 @@ void ModelViewerWidget::ReloadReconstruction() {
   lidar_points_in_global_ = reconstruction->LidarPointsInGlobal();
   reg_image_ids = reconstruction->RegImageIds();
 
-  images.clear();// EIGEN_STL_UMAP(image_t, Image) images;
-  
+  images.clear();  // EIGEN_STL_UMAP(image_t, Image) images;
+
   for (const image_t image_id : reg_image_ids) {
     images[image_id] = reconstruction->Image(image_id);
   }
@@ -292,7 +293,7 @@ void ModelViewerWidget::ReloadReconstruction() {
   statusbar_status_label->setText(QString().asprintf(
       "%d Images - %d Points", static_cast<int>(reg_image_ids.size()),
       static_cast<int>(points3D.size())));
- 
+
   Upload();
 }
 
@@ -659,14 +660,15 @@ void ModelViewerWidget::SetupPainters() {
   coordinate_grid_painter_.Setup();
 
   point_painter_.Setup();
-  if (options_->mapper->if_add_lidar_display && options_->mapper->if_add_lidar_corresponding){
+  if (options_->mapper->if_add_lidar_display &&
+      options_->mapper->if_add_lidar_corresponding) {
     lidar_point_painter_.Setup();
     point2lidar_connection_painter_.Setup();
     point2lidar_in_global_connection_painter_.Setup();
   }
   lidar_map_painter_.Setup();
   point_connection_painter_.Setup();
-  
+
   image_line_painter_.Setup();
   image_triangle_painter_.Setup();
   image_connection_painter_.Setup();
@@ -693,7 +695,8 @@ void ModelViewerWidget::Upload() {
   ComposeProjectionMatrix();
 
   UploadPointData();
-  if (options_->mapper->if_add_lidar_display && options_->mapper->if_add_lidar_corresponding){
+  if (options_->mapper->if_add_lidar_display &&
+      options_->mapper->if_add_lidar_corresponding) {
     UploadLidarPointData();
     UploadPoint2LidarConnectionData();
     UploadPoint2LidarConnectionInGlobalData();
@@ -763,38 +766,38 @@ void ModelViewerWidget::UploadCoordinateGridData() {
 void ModelViewerWidget::UploadLidarMapData() {
   makeCurrent();
 
-  if (lidar_map_ptr_ == nullptr){
-    if (options_->mapper->lidar_pointcloud_path ==""){
-      std::cout << "Point cloud path undefined." << std::endl; 
+  if (lidar_map_ptr_ == nullptr) {
+    if (options_->mapper->lidar_pointcloud_path == "") {
+      std::cout << "Point cloud path undefined." << std::endl;
       return;
     }
     lidar_map_path_ = options_->mapper->lidar_pointcloud_path;
 
     lidar_map_ptr_.reset(new lidar::PointCloudProcess(lidar_map_path_));
-    if (!lidar_map_ptr_->LoadDownsizedMap()){
-      std::cout << "Load lidar map fail"<<std::endl;
+    if (!lidar_map_ptr_->LoadDownsizedMap()) {
+      std::cout << "Load lidar map fail" << std::endl;
       std::cout << std::endl;
-
     }
   } else {
     if (lidar_map_path_ != options_->mapper->lidar_pointcloud_path) {
       lidar_map_path_ = options_->mapper->lidar_pointcloud_path;
 
       lidar_map_ptr_.reset(new lidar::PointCloudProcess(lidar_map_path_));
-      if (!lidar_map_ptr_->LoadDownsizedMap()){
-        std::cout << "Load lidar map fail"<<std::endl;
+      if (!lidar_map_ptr_->LoadDownsizedMap()) {
+        std::cout << "Load lidar map fail" << std::endl;
         std::cout << std::endl;
       }
     }
   }
 
-  lidar::LidarPointcloudPtr downsized_map_ptr = lidar_map_ptr_->GetDownsizedMap();
+  lidar::LidarPointcloudPtr downsized_map_ptr =
+      lidar_map_ptr_->GetDownsizedMap();
 
   std::vector<LidarPointPainter::Data> data;
 
   data.reserve(downsized_map_ptr->points.size());
 
-  for (auto pt : downsized_map_ptr->points){
+  for (auto pt : downsized_map_ptr->points) {
     LidarPointPainter::Data painter_lidar_point;
 
     Eigen::Vector3f xyz = pt.getVector3fMap();
@@ -803,10 +806,12 @@ void ModelViewerWidget::UploadLidarMapData() {
     painter_lidar_point.z = xyz(2);
 
     // Use per-point color if available (stored as 0-255 uint8 in LidarPoint)
-    painter_lidar_point.r = static_cast<float>(pt.r);// / 255.0f;
-    painter_lidar_point.g = static_cast<float>(pt.g);// / 255.0f;
-    painter_lidar_point.b = static_cast<float>(pt.b);// / 255.0f;
-    std::cout << "r g b: "<<painter_lidar_point.r <<" "<<painter_lidar_point.g<<" "<<painter_lidar_point.b<<std::endl;
+    painter_lidar_point.r = static_cast<float>(pt.r);  // / 255.0f;
+    painter_lidar_point.g = static_cast<float>(pt.g);  // / 255.0f;
+    painter_lidar_point.b = static_cast<float>(pt.b);  // / 255.0f;
+    std::cout << "r g b: " << painter_lidar_point.r << " "
+              << painter_lidar_point.g << " " << painter_lidar_point.b
+              << std::endl;
     painter_lidar_point.a = 1.0f;
 
     data.push_back(painter_lidar_point);
@@ -814,32 +819,36 @@ void ModelViewerWidget::UploadLidarMapData() {
 
   lidar_map_painter_.Upload(data);
 
-  update();  // 是 Qt（QWidget）的方法，用来请求重绘 —— 它把窗口/控件标记为“脏”，把重绘事件排入事件队列，稍后会触发 paintEvent()（对于 QOpenGLWidget 最终会调用 paintGL()）
+  update();  // 是 Qt（QWidget）的方法，用来请求重绘 ——
+             // 它把窗口/控件标记为“脏”，把重绘事件排入事件队列，稍后会触发
+             // paintEvent()（对于 QOpenGLWidget 最终会调用 paintGL()）
 }
 
 void ModelViewerWidget::UploadOurLidarMapData() {
   makeCurrent();
 
-  if (lidar_map_ptr_ == nullptr){
-    if (options_->mapper->our_lidar_pointcloud_path ==""){
-      std::cout << "Point cloud path undefined." << std::endl; 
+  // 每次调用都强制重新加载文件，避免路径相同导致缓存不更新。
+  lidar_map_ptr_.reset();
+
+  if (lidar_map_ptr_ == nullptr) {
+    if (options_->mapper->our_lidar_pointcloud_path == "") {
+      std::cout << "Point cloud path undefined." << std::endl;
       return;
     }
     lidar_map_path_ = options_->mapper->our_lidar_pointcloud_path;
 
     lidar_map_ptr_.reset(new lidar::PointCloudProcess(lidar_map_path_));
-    if (!lidar_map_ptr_->LoadDownsizedMap()){
-      std::cout << "Load lidar map fail"<<std::endl;
+    if (!lidar_map_ptr_->LoadDownsizedMap()) {
+      std::cout << "Load lidar map fail" << std::endl;
       std::cout << std::endl;
-
     }
   } else {
     if (lidar_map_path_ != options_->mapper->our_lidar_pointcloud_path) {
       lidar_map_path_ = options_->mapper->our_lidar_pointcloud_path;
 
       lidar_map_ptr_.reset(new lidar::PointCloudProcess(lidar_map_path_));
-      if (!lidar_map_ptr_->LoadDownsizedMap()){
-        std::cout << "Load lidar map fail"<<std::endl;
+      if (!lidar_map_ptr_->LoadDownsizedMap()) {
+        std::cout << "Load lidar map fail" << std::endl;
         std::cout << std::endl;
       }
     }
@@ -851,7 +860,7 @@ void ModelViewerWidget::UploadOurLidarMapData() {
 
   data.reserve(global_map_ptr->points.size());
 
-  for (auto pt : global_map_ptr->points){
+  for (auto pt : global_map_ptr->points) {
     LidarPointPainter::Data painter_lidar_point;
 
     Eigen::Vector3f xyz = pt.getVector3fMap();
@@ -863,10 +872,11 @@ void ModelViewerWidget::UploadOurLidarMapData() {
     // painter_lidar_point.r = static_cast<float>(pt.r) / 255.0f;
     // painter_lidar_point.g = static_cast<float>(pt.g) / 255.0f;
     // painter_lidar_point.b = static_cast<float>(pt.b) / 255.0f;
-    painter_lidar_point.r = static_cast<float>(pt.r);// / 255.0f;
-    painter_lidar_point.g = static_cast<float>(pt.g);// / 255.0f;
-    painter_lidar_point.b = static_cast<float>(pt.b);// / 255.0f;
-    // std::cout << "r g b: "<<painter_lidar_point.r <<" "<<painter_lidar_point.g<<" "<<painter_lidar_point.b<<std::endl;
+    painter_lidar_point.r = static_cast<float>(pt.r);  // / 255.0f;
+    painter_lidar_point.g = static_cast<float>(pt.g);  // / 255.0f;
+    painter_lidar_point.b = static_cast<float>(pt.b);  // / 255.0f;
+    // std::cout << "r g b: "<<painter_lidar_point.r <<"
+    // "<<painter_lidar_point.g<<" "<<painter_lidar_point.b<<std::endl;
     painter_lidar_point.a = 1.0f;
 
     data.push_back(painter_lidar_point);
@@ -877,7 +887,7 @@ void ModelViewerWidget::UploadOurLidarMapData() {
   update();
 }
 
-void ModelViewerWidget::RemoveLidarMapData(){
+void ModelViewerWidget::RemoveLidarMapData() {
   lidar_map_painter_.Setup();
   update();
 }
@@ -912,7 +922,6 @@ void ModelViewerWidget::UploadPointData(const bool selection_mode) {
 
         } else {
           color = point_colormap_->ComputeColor(point3D.first, point3D.second);
-
         }
 
         painter_point.r = color(0);
@@ -961,13 +970,13 @@ void ModelViewerWidget::UploadPointData(const bool selection_mode) {
   point_painter_.Upload(data);
 }
 
-void ModelViewerWidget::UploadLidarPointData(){
+void ModelViewerWidget::UploadLidarPointData() {
   makeCurrent();
   std::vector<LidarPointPainter::Data> data;
 
   data.reserve(lidar_points.size());
 
-  for (const auto& lidar_pt : lidar_points){
+  for (const auto& lidar_pt : lidar_points) {
     LidarPointPainter::Data painter_lidar_point;
 
     Eigen::Vector3f xyz = lidar_pt.second.LidarXYZ().cast<float>();
@@ -975,7 +984,7 @@ void ModelViewerWidget::UploadLidarPointData(){
     painter_lidar_point.y = xyz(1);
     painter_lidar_point.z = xyz(2);
 
-    Eigen::Vector3f rgb = lidar_pt.second.Color().cast<float>()/255.0f;
+    Eigen::Vector3f rgb = lidar_pt.second.Color().cast<float>() / 255.0f;
     painter_lidar_point.r = rgb(0);
     painter_lidar_point.g = rgb(1);
     painter_lidar_point.b = rgb(2);
@@ -983,22 +992,22 @@ void ModelViewerWidget::UploadLidarPointData(){
 
     data.push_back(painter_lidar_point);
   }
-  
+
   lidar_point_painter_.Upload(data);
 }
 
-void ModelViewerWidget::UploadPoint2LidarConnectionData(){
+void ModelViewerWidget::UploadPoint2LidarConnectionData() {
   makeCurrent();
-  
+
   std::vector<LinePainter::Data> point_to_lidar_line_data;
   point_to_lidar_line_data.reserve(lidar_points.size());
 
-  for (const auto& lidar_pt : lidar_points){
+  for (const auto& lidar_pt : lidar_points) {
     LinePainter::Data line;
     auto i_pt_iter = points3D.find(lidar_pt.first);
-    if (i_pt_iter == points3D.end()){
+    if (i_pt_iter == points3D.end()) {
       continue;
-    } 
+    }
     // lidar point
     PointPainter::Data l_pt;
 
@@ -1007,7 +1016,7 @@ void ModelViewerWidget::UploadPoint2LidarConnectionData(){
     l_pt.y = l_xyz(1);
     l_pt.z = l_xyz(2);
 
-    Eigen::Vector3f l_rgb = lidar_pt.second.Color().cast<float>()/255.0f;
+    Eigen::Vector3f l_rgb = lidar_pt.second.Color().cast<float>() / 255.0f;
     l_pt.r = l_rgb(0);
     l_pt.g = l_rgb(1);
     l_pt.b = l_rgb(2);
@@ -1019,7 +1028,7 @@ void ModelViewerWidget::UploadPoint2LidarConnectionData(){
     i_pt.x = i_xyz(0);
     i_pt.y = i_xyz(1);
     i_pt.z = i_xyz(2);
-    Eigen::Vector3f i_rgb = i_pt_iter->second.Color().cast<float>()/255.0f;
+    Eigen::Vector3f i_rgb = i_pt_iter->second.Color().cast<float>() / 255.0f;
     i_pt.r = i_rgb(0);
     i_pt.g = i_rgb(1);
     i_pt.b = i_rgb(2);
@@ -1033,18 +1042,18 @@ void ModelViewerWidget::UploadPoint2LidarConnectionData(){
   point2lidar_connection_painter_.Upload(point_to_lidar_line_data);
 }
 
-void ModelViewerWidget::UploadPoint2LidarConnectionInGlobalData(){
+void ModelViewerWidget::UploadPoint2LidarConnectionInGlobalData() {
   makeCurrent();
-  
+
   std::vector<LinePainter::Data> point_to_lidar_line_data;
   point_to_lidar_line_data.reserve(lidar_points_in_global_.size());
 
-  for (const auto& lidar_pt : lidar_points_in_global_){
+  for (const auto& lidar_pt : lidar_points_in_global_) {
     LinePainter::Data line;
     auto i_pt_iter = points3D.find(lidar_pt.first);
-    if (i_pt_iter == points3D.end()){
+    if (i_pt_iter == points3D.end()) {
       continue;
-    } 
+    }
     // lidar point
     PointPainter::Data l_pt;
 
@@ -1053,7 +1062,7 @@ void ModelViewerWidget::UploadPoint2LidarConnectionInGlobalData(){
     l_pt.y = l_xyz(1);
     l_pt.z = l_xyz(2);
 
-    Eigen::Vector3f l_rgb = lidar_pt.second.Color().cast<float>()/255.0f;
+    Eigen::Vector3f l_rgb = lidar_pt.second.Color().cast<float>() / 255.0f;
     l_pt.r = l_rgb(0);
     l_pt.g = l_rgb(1);
     l_pt.b = l_rgb(2);
@@ -1065,7 +1074,7 @@ void ModelViewerWidget::UploadPoint2LidarConnectionInGlobalData(){
     i_pt.x = i_xyz(0);
     i_pt.y = i_xyz(1);
     i_pt.z = i_xyz(2);
-    Eigen::Vector3f i_rgb = i_pt_iter->second.Color().cast<float>()/255.0f;
+    Eigen::Vector3f i_rgb = i_pt_iter->second.Color().cast<float>() / 255.0f;
     i_pt.r = i_rgb(0);
     i_pt.g = i_rgb(1);
     i_pt.b = i_rgb(2);
