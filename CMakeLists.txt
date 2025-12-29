@@ -56,7 +56,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/CMakeHelper.cmake NO_POLICY_SCOPE)
 option(SIMD_ENABLED "Whether to enable SIMD optimizations" ON)
 option(OPENMP_ENABLED "Whether to enable OpenMP parallelization" ON)
 option(IPO_ENABLED "Whether to enable interprocedural optimization" ON)
-option(CUDA_ENABLED "Whether to enable CUDA, if available" ON)
+option(CUDA_ENABLED "Whether to enable CUDA, if available" OFF)
 option(GUI_ENABLED "Whether to enable the graphical UI" ON)
 option(OPENGL_ENABLED "Whether to enable OpenGL, if available" ON)
 option(TESTS_ENABLED "Whether to build test binaries" OFF)
@@ -99,6 +99,7 @@ find_package(Boost REQUIRED COMPONENTS
 find_package(Eigen3 REQUIRED)
 set(Qt5_DIR /opt/homebrew/Cellar/qt@5/5.15.5_1/lib/cmake/Qt5)
 find_package(PCL REQUIRED)
+find_package(teaserpp REQUIRED)
 if (TEST_LIDAR_ENABLED)
     find_package(OpenCV REQUIRED)
     add_definitions(-DTEST_LIDAR_ENABLED)
@@ -382,6 +383,9 @@ set(COLMAP_EXTERNAL_LIBRARIES
     ${CERES_LIBRARIES}
     ${OPENGL_LIBRARIES}
     ${SQLite3_LIBRARIES}
+    teaserpp::teaser_registration
+    teaserpp::teaser_features
+    teaserpp::teaser_io
 )
 
 if(OPENMP_FOUND)

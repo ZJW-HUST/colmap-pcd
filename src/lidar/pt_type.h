@@ -15,6 +15,15 @@ namespace lidarpt
   {
     PCL_ADD_POINT4D;
     PCL_ADD_NORMAL4D
+    union {
+      struct {
+        uint8_t r;
+        uint8_t g;
+        uint8_t b;
+        uint8_t a;
+      };
+      float rgb;
+    };
 
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   };
@@ -27,6 +36,9 @@ POINT_CLOUD_REGISTER_POINT_STRUCT(lidarpt::Point,
                                 (float, normal_x, normal_x)
                                 (float, normal_y, normal_y)
                                 (float, normal_z, normal_z)
+                                (uint8_t, r, r)
+                                (uint8_t, g, g)
+                                (uint8_t, b, b)
                                 )
 
 namespace colmap{

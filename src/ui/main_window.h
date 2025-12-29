@@ -109,6 +109,7 @@ class MainWindow : public QMainWindow {
   void DenseReconstruction();
   void LoadLidarPoint();
   void LoadOurLidarPoint();
+  void RegisterAndMergePointClouds();
   void SaveImagePoses();
   void Render();
   void RenderNow();
@@ -212,6 +213,7 @@ class MainWindow : public QMainWindow {
   QAction* action_dense_reconstruction_;
   QAction* action_load_lidar_map_;
   QAction* action_load_our_lidar_map_;
+  QAction* action_register_merge_pcd_;
   QAction* action_save_image_poses_;
 
   QAction* action_render_;

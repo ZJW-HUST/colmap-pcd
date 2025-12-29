@@ -43,6 +43,15 @@ LidarPointcloudPtr PointCloudProcess::PointCloudDirectionTrans(const LidarPointc
         point_added.normal_x = - ptr->points[i].normal_y;
         point_added.normal_y = - ptr->points[i].normal_z;
         point_added.normal_z = ptr->points[i].normal_x;
+        // Copy color attributes if present in the source point
+        // ptr->points[i].r/g/b are uint8_t (0-255); store them directly
+        try {
+            point_added.r = ptr->points[i].r;
+            point_added.g = ptr->points[i].g;
+            point_added.b = ptr->points[i].b;
+        } catch (...) {
+            // If source doesn't have color fields, ignore and leave defaults
+        }
         if(std::isnan(point_added.x)||
            std::isnan(point_added.y)||
            std::isnan(point_added.z)||

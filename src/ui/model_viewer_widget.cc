@@ -802,9 +802,11 @@ void ModelViewerWidget::UploadLidarMapData() {
     painter_lidar_point.y = xyz(1);
     painter_lidar_point.z = xyz(2);
 
-    painter_lidar_point.r = 0.0f;
-    painter_lidar_point.g = 0.0f;
-    painter_lidar_point.b = 0.0f;
+    // Use per-point color if available (stored as 0-255 uint8 in LidarPoint)
+    painter_lidar_point.r = static_cast<float>(pt.r);// / 255.0f;
+    painter_lidar_point.g = static_cast<float>(pt.g);// / 255.0f;
+    painter_lidar_point.b = static_cast<float>(pt.b);// / 255.0f;
+    std::cout << "r g b: "<<painter_lidar_point.r <<" "<<painter_lidar_point.g<<" "<<painter_lidar_point.b<<std::endl;
     painter_lidar_point.a = 1.0f;
 
     data.push_back(painter_lidar_point);
@@ -857,9 +859,14 @@ void ModelViewerWidget::UploadOurLidarMapData() {
     painter_lidar_point.y = xyz(1);
     painter_lidar_point.z = xyz(2);
 
-    painter_lidar_point.r = 0.0f;
-    painter_lidar_point.g = 0.0f;
-    painter_lidar_point.b = 0.0f;
+    // Use per-point color if available (stored as 0-255 uint8 in LidarPoint)
+    // painter_lidar_point.r = static_cast<float>(pt.r) / 255.0f;
+    // painter_lidar_point.g = static_cast<float>(pt.g) / 255.0f;
+    // painter_lidar_point.b = static_cast<float>(pt.b) / 255.0f;
+    painter_lidar_point.r = static_cast<float>(pt.r);// / 255.0f;
+    painter_lidar_point.g = static_cast<float>(pt.g);// / 255.0f;
+    painter_lidar_point.b = static_cast<float>(pt.b);// / 255.0f;
+    // std::cout << "r g b: "<<painter_lidar_point.r <<" "<<painter_lidar_point.g<<" "<<painter_lidar_point.b<<std::endl;
     painter_lidar_point.a = 1.0f;
 
     data.push_back(painter_lidar_point);

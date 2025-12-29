@@ -32,8 +32,38 @@
 #include <clocale>
 
 #include "ui/main_window.h"
+#include <QFile>
+#include <QTextStream>
+
+#include <Eigen/Core>
+#include <fstream>
+#include <teaser/matcher.h>
+#include <teaser/ply_io.h>
+#include <teaser/registration.h>
 
 #include "util/version.h"
+
+namespace {
+
+Eigen::Matrix4d RtToT(const Eigen::Matrix3d& R, const Eigen::Vector3d& t) {
+  Eigen::Matrix4d T = Eigen::Matrix4d::Identity();
+  T.topLeftCorner<3, 3>() = R;
+  T.topRightCorner<3, 1>() = t;
+  return T;
+}
+
+void TransformInPlace(teaser::PointCloud& cloud, const Eigen::Matrix3d& R,
+                      const Eigen::Vector3d& t) {
+  for (auto& p : cloud) {
+    Eigen::Vector3d v(p.x, p.y, p.z);
+    v = R * v + t;
+    p.x = static_cast<float>(v.x());
+    p.y = static_cast<float>(v.y());
+    p.z = static_cast<float>(v.z());
+  }
+}
+
+}  // namespace
 
 namespace colmap {
 
@@ -373,6 +403,10 @@ void MainWindow::CreateActions() {
                   tr("test Our Point cloud display"), this);
   connect(action_load_our_lidar_map_, &QAction::triggered, this,
           &MainWindow::LoadOurLidarPoint);
+    action_register_merge_pcd_ = new QAction(QIcon(":/media/lidar.png"),
+               tr("Register & Merge point clouds..."), this);
+    connect(action_register_merge_pcd_, &QAction::triggered, this,
+      &MainWindow::RegisterAndMergePointClouds);
   
   //////////////////////////////////////////////////////////////////////////////
   // Misc actions
@@ -467,6 +501,7 @@ void MainWindow::CreateMenus() {
 
   QMenu* lidar_menu = new QMenu(tr("Vis"), this);
   lidar_menu->addAction(action_load_our_lidar_map_);
+  lidar_menu->addAction(action_register_merge_pcd_);
   menuBar()->addAction(lidar_menu->menuAction());
 
   /*QMenu* help_menu = new QMenu(tr("Help"), this);
@@ -1107,6 +1142,142 @@ void MainWindow::LoadOurLidarPoint() {
   model_viewer_widget_->UploadOurLidarMapData();
   action_load_our_lidar_map_->setText(tr("Point cloud display successful"));
   // lidar_map_show_ = true;    不占用开关变量
+}
+
+void MainWindow::RegisterAndMergePointClouds() {
+  QString filter = tr("Point Cloud Files (*.ply);;All Files (*.*)");
+  QStringList files = QFileDialog::getOpenFileNames(
+      this, tr("Select point clouds (first frame = world)"), QString(), filter);
+  
+  if (files.size() < 2) {
+    QMessageBox::warning(this, tr("Select files"),
+                         tr("Please select at least two PLY files (frame 0 is the world frame)."));
+    return;
+  }
+
+  QString out_default = QDir::homePath() + "/merged_pcd_teaser.ply";
+  std::cout << "Default output merged point cloud path" << std::endl;
+  // QString out_path = QFileDialog::getSaveFileName(
+  //     this, tr("Save merged point cloud as"), out_default, filter);
+  QString out_path = out_default;
+  std::cout << "Chosen output merged point cloud path: " << out_path.toStdString() << std::endl;
+  
+  if (out_path.isEmpty()) {
+    std::cout << "Output path is empty. Operation cancelled." << std::endl;
+    return;
+  }
+  std::cout << "Output merged point cloud to: " << out_path.toStdString() << std::endl;
+
+  const double noise_bound = 0.001;
+  const double normal_radius = 0.02;
+  const double fpfh_radius = 0.04;
+
+  teaser::PLYReader reader;
+  teaser::PLYWriter writer;
+  teaser::PointCloud base_cloud;
+  std::cout << "Reading base frame (0): " << files[0].toStdString() << std::endl;
+  auto status = reader.read(files[0].toStdString(), base_cloud);
+  std::cout << "Read status: " << status << std::endl;
+  if (status != 0) {
+    QMessageBox::critical(this, tr("Read failed"),
+                          tr("Failed to read %1").arg(files[0]));
+    std::cout << "Failed to read base frame." << std::endl;
+    return;
+  }
+
+  std::cout << "Base frame (0): " << files[0].toStdString()
+            << " | points: " << base_cloud.size() << std::endl;
+
+  teaser::FPFHEstimation fpfh;
+  auto base_desc = fpfh.computeFPFHFeatures(base_cloud, normal_radius, fpfh_radius);
+
+  teaser::RobustRegistrationSolver::Params params;
+  params.noise_bound = noise_bound;
+  params.cbar2 = 1;
+  params.estimate_scaling = false;
+  params.rotation_max_iterations = 100;
+  params.rotation_gnc_factor = 1.4;
+  params.rotation_estimation_algorithm =
+      teaser::RobustRegistrationSolver::ROTATION_ESTIMATION_ALGORITHM::GNC_TLS;
+  params.rotation_cost_threshold = 0.005;
+
+  std::vector<Eigen::Matrix4d> transforms;
+  transforms.emplace_back(Eigen::Matrix4d::Identity());
+
+  teaser::PointCloud merged = base_cloud;
+
+  std::ofstream tf((out_path.toStdString() + ".poses.txt").c_str());
+  if (tf.is_open()) {
+    tf << "Frame_i_to_base T (row-major)" << std::endl;
+    tf << "Frame 0" << std::endl << Eigen::Matrix4d::Identity() << std::endl;
+  }
+
+  for (int i = 1; i < files.size(); ++i) {
+    teaser::PointCloud cur;
+    if (reader.read(files[i].toStdString(), cur) != 0) {
+      QMessageBox::critical(this, tr("Read failed"),
+                            tr("Failed to read %1").arg(files[i]));
+      std::cout << "Failed to read frame " << i << std::endl;
+      return;
+    }
+
+    auto cur_desc = fpfh.computeFPFHFeatures(cur, normal_radius, fpfh_radius);
+
+    teaser::Matcher matcher;
+    auto corrs = matcher.calculateCorrespondences(cur, base_cloud, *cur_desc,
+                                                  *base_desc, false, true, false,
+                                                  0.95);
+    if (corrs.size() > 1000) {
+      std::cout << "two much correspondences" << std::endl;
+      corrs.resize(1000);
+    }
+
+    teaser::RobustRegistrationSolver solver(params);
+    solver.solve(cur, base_cloud, corrs);
+    auto sol = solver.getSolution();
+    Eigen::Matrix4d T = RtToT(sol.rotation, sol.translation);
+    transforms.push_back(T);
+
+    std::cout << "Frame " << i << " -> base" << std::endl;
+    std::cout << "R:\n" << sol.rotation << std::endl;
+    std::cout << "t:\n" << sol.translation.transpose() << std::endl;
+    std::cout << "T:\n" << T << std::endl;
+
+    if (tf.is_open()) {
+      tf << "Frame " << i << std::endl << T << std::endl;
+    }
+
+    teaser::PointCloud cur_aligned = cur;  // copy
+    TransformInPlace(cur_aligned, sol.rotation, sol.translation);
+    // merged.insert(merged.end(), cur_aligned.begin(), cur_aligned.end());
+    for (const auto& point : cur_aligned) {
+      merged.push_back(point);
+    }
+    writer.write(out_path.toStdString(), merged);
+    options_.mapper->our_lidar_pointcloud_path = out_path.toStdString();
+    model_viewer_widget_->UploadOurLidarMapData();
+    std::this_thread::sleep_for(std::chrono::seconds(10));
+  }
+
+  if (writer.write(out_path.toStdString(), merged) != 0) {
+    QMessageBox::critical(this, tr("Write failed"),
+                          tr("Failed to write merged point cloud to %1").arg(out_path));
+    return;
+  }
+
+  if (tf.is_open()) {
+    tf.close();
+  }
+
+  options_.mapper->our_lidar_pointcloud_path = out_path.toStdString();
+  model_viewer_widget_->UploadOurLidarMapData();
+
+  QMessageBox::information(
+      this, tr("Done"),
+      tr("Registered %1 frames.\nMerged cloud: %2\nPoses: %3")
+          .arg(files.size())
+          .arg(out_path)
+          .arg(out_path + ".poses.txt"));
 }
 
 void MainWindow::SaveImagePoses(){

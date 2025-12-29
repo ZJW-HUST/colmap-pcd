@@ -185,6 +185,8 @@ set(COLMAP_EXTERNAL_LIBRARIES
     ${OPENGL_LIBRARIES}
     ${GLEW_LIBRARIES}
     ${SQLite3_LIBRARIES}
+    teaserpp::teaser_registration
+    teaserpp::teaser_io
 )
 
 if(UNIX)

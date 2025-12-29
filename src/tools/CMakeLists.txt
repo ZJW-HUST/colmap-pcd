@@ -31,4 +31,16 @@
 
 set(FOLDER_NAME "tools")
 
+# Copy Python tools into the build tree so GUI can find and execute them.
+add_custom_target(copy_tools ALL
+	COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tools
+	COMMAND ${CMAKE_COMMAND} -E copy_if_different
+				${CMAKE_CURRENT_SOURCE_DIR}/register_and_merge.py
+				${CMAKE_BINARY_DIR}/tools/register_and_merge.py
+	COMMAND ${CMAKE_COMMAND} -E copy_if_different
+				${CMAKE_CURRENT_SOURCE_DIR}/helpers.py
+				${CMAKE_BINARY_DIR}/tools/helpers.py
+	COMMENT "Copy tools/register_and_merge.py to build/tools/"
+)
+
 # COLMAP_ADD_EXECUTABLE(example example.cc)
