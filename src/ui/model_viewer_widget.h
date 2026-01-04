@@ -39,17 +39,17 @@
 
 #include "base/database.h"
 #include "base/reconstruction.h"
+#include "lidar/ply.h"
 #include "ui/colormaps.h"
 #include "ui/image_viewer_widget.h"
+#include "ui/lidar_point_painter.h"
 #include "ui/line_painter.h"
 #include "ui/movie_grabber_widget.h"
 #include "ui/point_painter.h"
-#include "ui/lidar_point_painter.h"
 #include "ui/point_viewer_widget.h"
 #include "ui/render_options.h"
 #include "ui/triangle_painter.h"
 #include "util/option_manager.h"
-#include "lidar/ply.h"
 
 namespace colmap {
 
@@ -124,6 +124,7 @@ class ModelViewerWidget : public QOpenGLWidget,
   void SetBackgroundColor(const float r, const float g, const float b);
   void UploadLidarMapData();
   void UploadOurLidarMapData();
+  void UploadLidarPoints(const std::vector<LidarPointPainter::Data>& data);
   void RemoveLidarMapData();
   // Copy of current scene data that is displayed
   Reconstruction* reconstruction = nullptr;

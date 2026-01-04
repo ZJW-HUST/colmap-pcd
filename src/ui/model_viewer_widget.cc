@@ -887,6 +887,13 @@ void ModelViewerWidget::UploadOurLidarMapData() {
   update();
 }
 
+void ModelViewerWidget::UploadLidarPoints(
+    const std::vector<LidarPointPainter::Data>& data) {
+  makeCurrent();
+  lidar_map_painter_.Upload(data);
+  update();
+}
+
 void ModelViewerWidget::RemoveLidarMapData() {
   lidar_map_painter_.Setup();
   update();

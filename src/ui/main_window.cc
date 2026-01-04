@@ -37,11 +37,15 @@
 #include <QTextStream>
 
 #include <Eigen/Core>
+#include <cmath>
 #include <fstream>
+#include <memory>
 #include <teaser/matcher.h>
 #include <teaser/ply_io.h>
 #include <teaser/registration.h>
+#include <unordered_map>
 
+#include "ui/lidar_point_painter.h"
 #include "util/version.h"
 
 namespace {
@@ -1194,10 +1198,85 @@ void MainWindow::RegisterAndMergePointClouds() {
         [this, title, msg]() { QMessageBox::information(this, title, msg); },
         Qt::QueuedConnection);
   };
+  // 简单体素下采样，体素中心取第一次命中的点。
+  auto downsample_cloud = [](const teaser::PointCloud& input,
+                             const float voxel_size) {
+    struct VKey {
+      int x, y, z;
+      bool operator==(const VKey& other) const {
+        return x == other.x && y == other.y && z == other.z;
+      }
+    };
+    struct VKeyHash {
+      size_t operator()(const VKey& k) const {
+        const uint64_t hx = static_cast<uint32_t>(k.x);
+        const uint64_t hy = static_cast<uint32_t>(k.y);
+        const uint64_t hz = static_cast<uint32_t>(k.z);
+        return std::hash<uint64_t>{}((hx << 42) ^ (hy << 21) ^ hz);
+      }
+    };
 
-  auto upload_viewer = [this, out_path_str]() {
-    options_.mapper->our_lidar_pointcloud_path = out_path_str;
-    model_viewer_widget_->UploadOurLidarMapData();
+    std::unordered_map<VKey, teaser::PointXYZ, VKeyHash> voxels;
+    voxels.reserve(input.size());
+
+    for (const auto& p : input) {
+      const int vx = static_cast<int>(std::floor(p.x / voxel_size));
+      const int vy = static_cast<int>(std::floor(p.y / voxel_size));
+      const int vz = static_cast<int>(std::floor(p.z / voxel_size));
+      voxels.emplace(VKey{vx, vy, vz}, p);
+    }
+
+    teaser::PointCloud output;
+    output.reserve(voxels.size());
+    for (const auto& kv : voxels) {
+      output.push_back(kv.second);
+    }
+    return output;
+  };
+
+  // 持有已配准的点云数据（用于直接渲染，不经磁盘）。
+  // 使用 shared_ptr 防止 RegisterAndMergePointClouds 返回后被释放。
+  auto merged_display_points =
+      std::make_shared<std::vector<LidarPointPainter::Data>>();
+  auto append_cloud_to_display = [merged_display_points, &downsample_cloud](
+                                     const teaser::PointCloud& cloud) {
+    auto& points = *merged_display_points;
+    const size_t cur = points.size();
+    size_t add = cloud.size();
+    const size_t kMaxDisplayPoints = 5'000'000;  // 控制显示容量上限
+
+    const teaser::PointCloud* source = &cloud;
+    teaser::PointCloud downsampled;
+
+    if (cur + add > kMaxDisplayPoints) {
+      downsampled = downsample_cloud(cloud, 0.05f);  // 5 cm 体素降采样
+      source = &downsampled;
+      add = source->size();
+      if (cur + add > kMaxDisplayPoints) {
+        add = kMaxDisplayPoints > cur ? kMaxDisplayPoints - cur : 0;
+      }
+    }
+
+    if (add == 0) {
+      return;
+    }
+
+    if (add <= points.max_size() - cur) {
+      points.reserve(cur + add);
+    }
+
+    size_t appended = 0;
+    for (const auto& p : *source) {
+      if (appended >= add) {
+        break;
+      }
+      points.emplace_back(p.x, p.y, p.z, 255.0f, 165.0f, 0.0f, 1.0f);
+      ++appended;
+    }
+  };
+
+  auto upload_viewer = [this](std::vector<LidarPointPainter::Data> data) {
+    model_viewer_widget_->UploadLidarPoints(data);
   };
 
   thread_control_widget_->StartFunction("Registering...", [=]() {
@@ -1219,9 +1298,21 @@ void MainWindow::RegisterAndMergePointClouds() {
     std::cout << "Base frame (0): " << file_paths[0]
               << " | points: " << base_cloud.size() << std::endl;
 
+    const float voxel_size = 0.05f;  // 5 cm 体素
+    base_cloud = downsample_cloud(base_cloud, voxel_size);
+
     teaser::FPFHEstimation fpfh;
     auto base_desc =
         fpfh.computeFPFHFeatures(base_cloud, normal_radius, fpfh_radius);
+    append_cloud_to_display(base_cloud);
+
+    // 初始基准帧先推送一次，方便立即预览。
+    QMetaObject::invokeMethod(
+        this,
+        [upload_viewer, data = *merged_display_points]() mutable {
+          upload_viewer(std::move(data));
+        },
+        Qt::QueuedConnection);
 
     teaser::RobustRegistrationSolver::Params params;
     params.noise_bound = noise_bound;
@@ -1255,6 +1346,8 @@ void MainWindow::RegisterAndMergePointClouds() {
         return;
       }
 
+      cur = downsample_cloud(cur, voxel_size);
+
       auto cur_desc = fpfh.computeFPFHFeatures(cur, normal_radius, fpfh_radius);
 
       teaser::Matcher matcher;
@@ -1285,9 +1378,15 @@ void MainWindow::RegisterAndMergePointClouds() {
       for (const auto& point : cur_aligned) {
         merged.push_back(point);
       }
+      append_cloud_to_display(cur_aligned);
 
-      writer.write(out_path_str, merged);
-      QMetaObject::invokeMethod(this, upload_viewer, Qt::QueuedConnection);
+      // 直接把当前累计点云发到 UI 线程渲染，不经磁盘。
+      QMetaObject::invokeMethod(
+          this,
+          [upload_viewer, data = *merged_display_points]() mutable {
+            upload_viewer(std::move(data));
+          },
+          Qt::QueuedConnection);
       // std::this_thread::sleep_for(std::chrono::seconds(3));
     }
 
@@ -1302,7 +1401,12 @@ void MainWindow::RegisterAndMergePointClouds() {
       tf.close();
     }
 
-    QMetaObject::invokeMethod(this, upload_viewer, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        this,
+        [upload_viewer, data = *merged_display_points]() mutable {
+          upload_viewer(std::move(data));
+        },
+        Qt::QueuedConnection);
 
     const QString out_path_q = QString::fromStdString(out_path_str);
     show_info(tr("Done"),
