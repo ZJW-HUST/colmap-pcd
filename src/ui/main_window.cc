@@ -1249,7 +1249,7 @@ void MainWindow::RegisterAndMergePointClouds() {
     teaser::PointCloud downsampled;
 
     if (cur + add > kMaxDisplayPoints) {
-      downsampled = downsample_cloud(cloud, 0.05f);  // 5 cm 体素降采样
+      downsampled = downsample_cloud(cloud, 0.005f);  // 1 cm 体素降采样
       source = &downsampled;
       add = source->size();
       if (cur + add > kMaxDisplayPoints) {
@@ -1298,13 +1298,16 @@ void MainWindow::RegisterAndMergePointClouds() {
     std::cout << "Base frame (0): " << file_paths[0]
               << " | points: " << base_cloud.size() << std::endl;
 
-    const float voxel_size = 0.05f;  // 5 cm 体素
+    const float voxel_size = 0.005f;  // 1 cm 体素
     base_cloud = downsample_cloud(base_cloud, voxel_size);
 
     teaser::FPFHEstimation fpfh;
     auto base_desc =
         fpfh.computeFPFHFeatures(base_cloud, normal_radius, fpfh_radius);
     append_cloud_to_display(base_cloud);
+
+    teaser::PointCloud prev_cloud = base_cloud;
+    auto prev_desc = base_desc;
 
     // 初始基准帧先推送一次，方便立即预览。
     QMetaObject::invokeMethod(
@@ -1347,21 +1350,31 @@ void MainWindow::RegisterAndMergePointClouds() {
       }
 
       cur = downsample_cloud(cur, voxel_size);
+      std::cout << "Frame " << i << " | downsampled points: " << cur.size()
+                << std::endl;
 
       auto cur_desc = fpfh.computeFPFHFeatures(cur, normal_radius, fpfh_radius);
 
       teaser::Matcher matcher;
       auto corrs = matcher.calculateCorrespondences(
-          cur, base_cloud, *cur_desc, *base_desc, false, true, false, 0.95);
-      if (corrs.size() > 1200) {
+          cur, prev_cloud, *cur_desc, *prev_desc, false, true, false, 0.95);
+      if (corrs.size() > 6500) {
         std::cout << "two much correspondences" << std::endl;
-        corrs.resize(1200);
+        corrs.resize(6500);
       }
 
       teaser::RobustRegistrationSolver solver(params);
-      solver.solve(cur, base_cloud, corrs);
+      solver.solve(cur, prev_cloud, corrs);
       auto sol = solver.getSolution();
-      Eigen::Matrix4d T = RtToT(sol.rotation, sol.translation);
+
+      const Eigen::Matrix4d& T_prev = transforms.back();
+      const Eigen::Matrix3d R_prev = T_prev.block<3, 3>(0, 0);
+      const Eigen::Vector3d t_prev = T_prev.block<3, 1>(0, 3);
+
+      const Eigen::Matrix3d R_abs = R_prev * sol.rotation;
+      const Eigen::Vector3d t_abs = R_prev * sol.translation + t_prev;
+
+      Eigen::Matrix4d T = RtToT(R_abs, t_abs);
       transforms.push_back(T);
 
       std::cout << "Frame " << i << " -> base" << std::endl;
@@ -1374,11 +1387,15 @@ void MainWindow::RegisterAndMergePointClouds() {
       }
 
       teaser::PointCloud cur_aligned = cur;  // copy
-      TransformInPlace(cur_aligned, sol.rotation, sol.translation);
+      TransformInPlace(cur_aligned, R_abs, t_abs);
       for (const auto& point : cur_aligned) {
         merged.push_back(point);
       }
       append_cloud_to_display(cur_aligned);
+
+      // 更新上一帧用于下一次配准（使用原始坐标系的下采样云与特征）。
+      prev_cloud = cur;
+      prev_desc = cur_desc;
 
       // 直接把当前累计点云发到 UI 线程渲染，不经磁盘。
       QMetaObject::invokeMethod(
@@ -1390,12 +1407,12 @@ void MainWindow::RegisterAndMergePointClouds() {
       // std::this_thread::sleep_for(std::chrono::seconds(3));
     }
 
-    if (writer.write(out_path_str, merged) != 0) {
-      show_error(tr("Write failed"),
-                 tr("Failed to write merged point cloud to %1")
-                     .arg(QString::fromStdString(out_path_str)));
-      return;
-    }
+    // if (writer.write(out_path_str, merged) != 0) {
+    //   show_error(tr("Write failed"),
+    //              tr("Failed to write merged point cloud to %1")
+    //                  .arg(QString::fromStdString(out_path_str)));
+    //   return;
+    // }
 
     if (tf.is_open()) {
       tf.close();
