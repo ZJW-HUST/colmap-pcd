@@ -46,6 +46,8 @@
 #include <unordered_map>
 
 #include "ui/lidar_point_painter.h"
+#include "ui/line_painter.h"
+#include "ui/point_painter.h"
 #include "util/version.h"
 
 namespace {
@@ -1238,6 +1240,70 @@ void MainWindow::RegisterAndMergePointClouds() {
   // 使用 shared_ptr 防止 RegisterAndMergePointClouds 返回后被释放。
   auto merged_display_points =
       std::make_shared<std::vector<LidarPointPainter::Data>>();
+  // 用线段绘制相机视锥体（替代原先的单点标记）。
+  auto pose_frustum_lines = std::make_shared<std::vector<LinePainter::Data>>();
+  auto append_pose_marker = [pose_frustum_lines](const Eigen::Matrix4d& T,
+                                                 const Eigen::Vector3f& color) {
+    auto& lines = *pose_frustum_lines;
+
+    const Eigen::Matrix3d R = T.block<3, 3>(0, 0);
+    const Eigen::Vector3d t = T.block<3, 1>(0, 3);
+
+    // 视锥体尺寸（缩小一些以减少遮挡）。
+    const float depth = 0.25f;   // 平面距离相机中心
+    const float half_w = 0.12f;  // 平面半宽
+    const float half_h = 0.09f;  // 平面半高
+
+    // 相机坐标系下的四个角（假设相机前向为 -Z）。
+    const Eigen::Vector3d tl(-half_w, half_h, -depth);
+    const Eigen::Vector3d tr(half_w, half_h, -depth);
+    const Eigen::Vector3d bl(-half_w, -half_h, -depth);
+    const Eigen::Vector3d br(half_w, -half_h, -depth);
+    const Eigen::Vector3d c(0.0, 0.0, 0.0);
+
+    auto to_world = [&R, &t](const Eigen::Vector3d& p) { return R * p + t; };
+
+    const Eigen::Vector3d tl_w = to_world(tl);
+    const Eigen::Vector3d tr_w = to_world(tr);
+    const Eigen::Vector3d bl_w = to_world(bl);
+    const Eigen::Vector3d br_w = to_world(br);
+    const Eigen::Vector3d c_w = to_world(c);
+
+    // 颜色归一化到 [0,1]，否则 30/50/205 会被夹到 1 变成白色。
+    const float cr = color.x() / 255.0f;
+    const float cg = color.y() / 255.0f;
+    const float cb = color.z() / 255.0f;
+
+    auto make_point = [cr, cg, cb](const Eigen::Vector3d& p) {
+      return PointPainter::Data(static_cast<float>(p.x()),
+                                static_cast<float>(p.y()),
+                                static_cast<float>(p.z()), cr, cg, cb, 0.95f);
+    };
+
+    auto add_line = [&lines, &make_point](const Eigen::Vector3d& p1,
+                                          const Eigen::Vector3d& p2) {
+      LinePainter::Data line;
+      line.point1 = make_point(p1);
+      line.point2 = make_point(p2);
+      lines.push_back(line);
+    };
+
+    // 四条从相机中心到平面四角的线
+    add_line(c_w, tl_w);
+    add_line(c_w, tr_w);
+    add_line(c_w, bl_w);
+    add_line(c_w, br_w);
+
+    // 平面四条边
+    add_line(tl_w, tr_w);
+    add_line(tr_w, br_w);
+    add_line(br_w, bl_w);
+    add_line(bl_w, tl_w);
+
+    std::cout << "Added pose frustum at t = [" << c_w.transpose() << "]"
+              << std::endl;
+    std::cout << "Total pose frustums: " << lines.size() / 8 << std::endl;
+  };
   auto append_cloud_to_display = [merged_display_points, &downsample_cloud](
                                      const teaser::PointCloud& cloud) {
     auto& points = *merged_display_points;
@@ -1275,8 +1341,22 @@ void MainWindow::RegisterAndMergePointClouds() {
     }
   };
 
-  auto upload_viewer = [this](std::vector<LidarPointPainter::Data> data) {
+  auto upload_points = [this](std::vector<LidarPointPainter::Data> data) {
     model_viewer_widget_->UploadLidarPoints(data);
+  };
+
+  auto upload_merged_and_poses = [upload_points, merged_display_points,
+                                  pose_frustum_lines, this]() {
+    // 更新点云
+    std::vector<LidarPointPainter::Data> combined_points;
+    combined_points.reserve(merged_display_points->size());
+    combined_points.insert(combined_points.end(),
+                           merged_display_points->begin(),
+                           merged_display_points->end());
+    upload_points(std::move(combined_points));
+
+    // 更新位姿视锥体线段
+    model_viewer_widget_->UploadPoseFrustumLines(*pose_frustum_lines);
   };
 
   thread_control_widget_->StartFunction("Registering...", [=]() {
@@ -1306,15 +1386,16 @@ void MainWindow::RegisterAndMergePointClouds() {
         fpfh.computeFPFHFeatures(base_cloud, normal_radius, fpfh_radius);
     append_cloud_to_display(base_cloud);
 
+    const Eigen::Vector3f kBasePoseColor(255.0f, 0.0f, 0.0f);
+    const Eigen::Vector3f kPoseColor(30.0f, 144.0f, 255.0f);
+    append_pose_marker(Eigen::Matrix4d::Identity(), kBasePoseColor);
+
     teaser::PointCloud prev_cloud = base_cloud;
     auto prev_desc = base_desc;
 
     // 初始基准帧先推送一次，方便立即预览。
     QMetaObject::invokeMethod(
-        this,
-        [upload_viewer, data = *merged_display_points]() mutable {
-          upload_viewer(std::move(data));
-        },
+        this, [upload_merged_and_poses]() { upload_merged_and_poses(); },
         Qt::QueuedConnection);
 
     teaser::RobustRegistrationSolver::Params params;
@@ -1392,6 +1473,7 @@ void MainWindow::RegisterAndMergePointClouds() {
         merged.push_back(point);
       }
       append_cloud_to_display(cur_aligned);
+      append_pose_marker(T, kPoseColor);
 
       // 更新上一帧用于下一次配准（使用原始坐标系的下采样云与特征）。
       prev_cloud = cur;
@@ -1399,10 +1481,7 @@ void MainWindow::RegisterAndMergePointClouds() {
 
       // 直接把当前累计点云发到 UI 线程渲染，不经磁盘。
       QMetaObject::invokeMethod(
-          this,
-          [upload_viewer, data = *merged_display_points]() mutable {
-            upload_viewer(std::move(data));
-          },
+          this, [upload_merged_and_poses]() { upload_merged_and_poses(); },
           Qt::QueuedConnection);
       // std::this_thread::sleep_for(std::chrono::seconds(3));
     }
@@ -1419,10 +1498,7 @@ void MainWindow::RegisterAndMergePointClouds() {
     }
 
     QMetaObject::invokeMethod(
-        this,
-        [upload_viewer, data = *merged_display_points]() mutable {
-          upload_viewer(std::move(data));
-        },
+        this, [upload_merged_and_poses]() { upload_merged_and_poses(); },
         Qt::QueuedConnection);
 
     const QString out_path_q = QString::fromStdString(out_path_str);

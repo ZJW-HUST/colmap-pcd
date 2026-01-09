@@ -125,6 +125,7 @@ class ModelViewerWidget : public QOpenGLWidget,
   void UploadLidarMapData();
   void UploadOurLidarMapData();
   void UploadLidarPoints(const std::vector<LidarPointPainter::Data>& data);
+  void UploadPoseFrustumLines(const std::vector<LinePainter::Data>& data);
   void RemoveLidarMapData();
   // Copy of current scene data that is displayed
   Reconstruction* reconstruction = nullptr;
@@ -188,6 +189,9 @@ class ModelViewerWidget : public QOpenGLWidget,
   LinePainter image_line_painter_;
   TrianglePainter image_triangle_painter_;
   LinePainter image_connection_painter_;
+
+  // 自定义上传的位姿视锥体线段
+  LinePainter pose_frustum_painter_;
 
   LinePainter movie_grabber_path_painter_;
   LinePainter movie_grabber_line_painter_;

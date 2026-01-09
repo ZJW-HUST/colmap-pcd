@@ -262,6 +262,9 @@ void ModelViewerWidget::paintGL() {
   image_triangle_painter_.Render(pmv_matrix);
   image_connection_painter_.Render(pmv_matrix, width(), height(), 1);
 
+  // Pose frustum lines
+  pose_frustum_painter_.Render(pmv_matrix, width(), height(), 2);
+
   // Movie grabber cameras
   movie_grabber_path_painter_.Render(pmv_matrix, width(), height(), 1.5);
   movie_grabber_line_painter_.Render(pmv_matrix, width(), height(), 1);
@@ -669,6 +672,9 @@ void ModelViewerWidget::SetupPainters() {
   lidar_map_painter_.Setup();
   point_connection_painter_.Setup();
 
+  // Custom pose frustum lines (for RegisterAndMerge workflow)
+  pose_frustum_painter_.Setup();
+
   image_line_painter_.Setup();
   image_triangle_painter_.Setup();
   image_connection_painter_.Setup();
@@ -891,6 +897,13 @@ void ModelViewerWidget::UploadLidarPoints(
     const std::vector<LidarPointPainter::Data>& data) {
   makeCurrent();
   lidar_map_painter_.Upload(data);
+  update();
+}
+
+void ModelViewerWidget::UploadPoseFrustumLines(
+    const std::vector<LinePainter::Data>& data) {
+  makeCurrent();
+  pose_frustum_painter_.Upload(data);
   update();
 }
 
