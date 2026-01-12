@@ -1,0 +1,43 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug COLMAP GUI (build/src/exe/colmap)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/src/exe/colmap",
+      "args": ["gui"],
+      "cwd": "${workspaceFolder}/build",
+      "environment": [
+        { "name": "QT_DEBUG_PLUGINS", "value": "1" }
+      ],
+      "stopAtEntry": false,
+      "MIMode": "gdb",
+      "miDebuggerPath": "/usr/bin/gdb",
+      "setupCommands": [
+        {
+          "text": "-enable-pretty-printing",
+          "description": "Enable GDB pretty printing",
+          "ignoreFailures": true
+        },
+        { "text": "set pagination off" },
+        { "text": "set print pretty on" }
+      ]
+    },
+    {
+      "name": "Debug COLMAP GUI (build/colmap)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/colmap",
+      "args": ["gui"],
+      "cwd": "${workspaceFolder}/build",
+      "stopAtEntry": false,
+      "MIMode": "gdb",
+      "miDebuggerPath": "/usr/bin/gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true },
+        { "text": "set pagination off" }
+      ]
+    }
+  ]
+}
